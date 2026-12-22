@@ -1,0 +1,6 @@
+{
+  "name": "مدارس الأحد لأولاد الأمير - فصل سنة خامسة",
+  "description": "نظام بسيط وشامل لخدام فصل سنة خامسة (شفيع الفصل: الشهيد استفانوس) لمتابعة حضور الجمعة والقداس، وتقسيم الافتقاد بالتساوي، والتواصل بين الخدام.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,360 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Core Helper Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 3 && val.size() <= 160 &&
+        val.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidEmailKey(key) {
+      return key is string && key.size() >= 3 && key.size() <= 160 &&
+        key.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'ts199075@gmail.com';
+    }
+
+    function isApprovedServant() {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        exists(/databases/$(database)/documents/members/$(request.auth.uid))
+      );
+    }
+
+    function hasPreApprovedEmail() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/approved_emails/$(request.auth.token.email.lower()));
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidMember(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isValidEmail(data.email) &&
+        (data.role == 'admin' || data.role == 'servant') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidApprovedEmail(data) {
+      return isValidEmail(data.email) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.addedBy is string && isValidId(data.addedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidJoinRequest(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isValidEmail(data.email) &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.note is string && data.note.size() <= 200 &&
+        (data.status == 'pending' || data.status == 'approved' || data.status == 'rejected') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidServant(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        (data.roleTitle == 'مسؤول الفصل' || data.roleTitle == 'خادم' || data.roleTitle == 'خادمة') &&
+        data.linkedUid is string && data.linkedUid.size() <= 128 &&
+        (data.linkedUid == '' || isValidId(data.linkedUid)) &&
+        data.active is bool &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.parentPhone is string && data.parentPhone.size() <= 30 &&
+        data.address is string && data.address.size() <= 200 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.active is bool &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return isValidDateKey(data.dateKey) &&
+        data.studentId is string && isValidId(data.studentId) &&
+        (data.meetingStatus == 'present' || data.meetingStatus == 'absent') &&
+        (data.liturgyStatus == 'attended' || data.liturgyStatus == 'missed') &&
+        data.note is string && data.note.size() <= 200 &&
+        data.recordedBy is string && isValidId(data.recordedBy) &&
+        data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 100 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVisitationAssignment(data) {
+      return data.studentId is string && isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+        (!('weekKey' in data) || isValidDateKey(data.weekKey)) &&
+        (!('weekNumber' in data) || (data.weekNumber is int && data.weekNumber >= 1 && data.weekNumber <= 53)) &&
+        data.servantId is string && isValidId(data.servantId) &&
+        data.servantName is string && data.servantName.size() >= 1 && data.servantName.size() <= 100 &&
+        data.servantUid is string && data.servantUid.size() <= 128 &&
+        (data.servantUid == '' || isValidId(data.servantUid)) &&
+        data.cycleLabel is string && data.cycleLabel.size() >= 1 && data.cycleLabel.size() <= 60 &&
+        data.visited is bool &&
+        (!('status' in data) || data.status == 'pending' || data.status == 'done' || data.status == 'no_answer' || data.status == 'busy') &&
+        (data.method == '' || data.method == 'call' || data.method == 'home' || data.method == 'message' || data.method == 'church') &&
+        data.note is string && data.note.size() <= 300 &&
+        data.visitedBy is string && data.visitedBy.size() <= 128 &&
+        (data.visitedBy == '' || isValidId(data.visitedBy)) &&
+        data.visitedByName is string && data.visitedByName.size() <= 100 &&
+        data.visitedAt is string && data.visitedAt.size() <= 40 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassSettings(data) {
+      return data.cycleLabel is string && data.cycleLabel.size() >= 1 && data.cycleLabel.size() <= 60 &&
+        data.fridayNote is string && data.fridayNote.size() <= 240 &&
+        data.updatedBy is string && isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.senderUid is string && isValidId(data.senderUid) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        (!('recipientUid' in data) || (data.recipientUid is string && isValidId(data.recipientUid))) &&
+        (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100)) &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+        (data.topic == 'general' || data.topic == 'visitation' || data.topic == 'friday' || data.topic == 'prep') &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------- /members/{memberId} ----------
+    match /members/{memberId} {
+      allow get: if isVerifiedUser() && isValidId(memberId) && (memberId == request.auth.uid || isApprovedServant());
+      allow list: if isApprovedServant();
+      allow create: if isVerifiedUser() && isValidId(memberId) &&
+        incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt']) &&
+        isValidMember(incoming()) &&
+        incoming().uid == memberId &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          (memberId == request.auth.uid &&
+           incoming().role == 'servant' &&
+           incoming().email.lower() == request.auth.token.email.lower() &&
+           hasPreApprovedEmail())
+        );
+      allow update: if isAdmin() && isValidId(memberId) &&
+        isValidMember(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'email']);
+      allow delete: if isAdmin() && isValidId(memberId) && memberId != request.auth.uid;
+    }
+
+    // ---------- /approved_emails/{emailKey} ----------
+    match /approved_emails/{emailKey} {
+      allow get: if isVerifiedUser() && isValidEmailKey(emailKey) &&
+        (isApprovedServant() || emailKey == request.auth.token.email.lower());
+      allow list: if isApprovedServant();
+      allow create: if isApprovedServant() && isValidEmailKey(emailKey) &&
+        incoming().keys().hasAll(['email', 'displayName', 'addedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'displayName', 'addedBy', 'createdAt']) &&
+        isValidApprovedEmail(incoming()) &&
+        incoming().email.lower() == emailKey &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isApprovedServant() && isValidEmailKey(emailKey);
+    }
+
+    // ---------- /join_requests/{requestId} ----------
+    match /join_requests/{requestId} {
+      allow get: if isVerifiedUser() && isValidId(requestId) && (requestId == request.auth.uid || isApprovedServant());
+      allow list: if isApprovedServant();
+      allow create: if isVerifiedUser() && isValidId(requestId) &&
+        requestId == request.auth.uid &&
+        incoming().keys().hasAll(['uid', 'displayName', 'email', 'phone', 'note', 'status', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'note', 'status', 'createdAt']) &&
+        isValidJoinRequest(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(requestId) &&
+        isValidJoinRequest(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'displayName', 'phone', 'note']);
+      allow delete: if isVerifiedUser() && isValidId(requestId) && (isAdmin() || requestId == request.auth.uid);
+    }
+
+    // ---------- /servants/{servantId} ----------
+    // All approved servants have full permissions to manage the class roster
+    match /servants/{servantId} {
+      allow get: if isApprovedServant() && isValidId(servantId);
+      allow list: if isApprovedServant();
+      allow create: if isApprovedServant() && isValidId(servantId) &&
+        incoming().keys().hasAll(['name', 'phone', 'roleTitle', 'linkedUid', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'phone', 'roleTitle', 'linkedUid', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidServant(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isApprovedServant() && isValidId(servantId) &&
+        isValidServant(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'roleTitle', 'linkedUid', 'active', 'updatedAt']);
+      allow delete: if isApprovedServant() && isValidId(servantId);
+    }
+
+    // ---------- /students/{studentId} ----------
+    // All approved servants have full add/edit/delete permissions
+    match /students/{studentId} {
+      allow get: if isApprovedServant() && isValidId(studentId);
+      allow list: if isApprovedServant();
+      allow create: if isApprovedServant() && isValidId(studentId) &&
+        incoming().keys().hasAll(['name', 'parentPhone', 'address', 'notes', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'parentPhone', 'address', 'notes', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidStudent(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isApprovedServant() && isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'parentPhone', 'address', 'notes', 'active', 'updatedAt']);
+      allow delete: if isApprovedServant() && isValidId(studentId);
+    }
+
+    // ---------- /attendance_records/{recordId} ----------
+    match /attendance_records/{recordId} {
+      allow get: if isApprovedServant() && isValidId(recordId);
+      allow list: if isApprovedServant();
+      allow create: if isApprovedServant() && isValidId(recordId) &&
+        incoming().keys().hasAll(['dateKey', 'studentId', 'meetingStatus', 'liturgyStatus', 'note', 'recordedBy', 'recordedByName', 'updatedAt']) &&
+        incoming().keys().hasOnly(['dateKey', 'studentId', 'meetingStatus', 'liturgyStatus', 'note', 'recordedBy', 'recordedByName', 'updatedAt']) &&
+        isValidAttendanceRecord(incoming()) &&
+        recordId == incoming().dateKey + '_' + incoming().studentId &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isApprovedServant() && isValidId(recordId) &&
+        isValidAttendanceRecord(incoming()) &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().studentId == existing().studentId &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['meetingStatus', 'liturgyStatus', 'note', 'recordedBy', 'recordedByName', 'updatedAt']);
+      allow delete: if isApprovedServant() && isValidId(recordId);
+    }
+
+    // ---------- /visitation_assignments/{assignmentId} ----------
+    match /visitation_assignments/{assignmentId} {
+      allow get: if isApprovedServant() && isValidId(assignmentId);
+      allow list: if isApprovedServant();
+      allow create: if isApprovedServant() && isValidId(assignmentId) &&
+        incoming().keys().hasAll(['studentId', 'studentName', 'servantId', 'servantName', 'servantUid', 'cycleLabel', 'visited', 'method', 'note', 'visitedBy', 'visitedByName', 'visitedAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['studentId', 'studentName', 'weekKey', 'weekNumber', 'servantId', 'servantName', 'servantUid', 'cycleLabel', 'visited', 'status', 'method', 'note', 'visitedBy', 'visitedByName', 'visitedAt', 'updatedAt']) &&
+        isValidVisitationAssignment(incoming()) &&
+        (
+          assignmentId == incoming().studentId ||
+          (('weekKey' in incoming()) && assignmentId == incoming().weekKey + '_' + incoming().studentId)
+        ) &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/students/$(incoming().studentId)) &&
+        existsAfter(/databases/$(database)/documents/servants/$(incoming().servantId));
+      allow update: if isApprovedServant() && isValidId(assignmentId) &&
+        isValidVisitationAssignment(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['visited', 'status', 'method', 'note', 'visitedBy', 'visitedByName', 'visitedAt', 'updatedAt']) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'weekKey', 'weekNumber', 'servantId', 'servantName', 'servantUid', 'cycleLabel', 'visited', 'status', 'method', 'note', 'visitedBy', 'visitedByName', 'visitedAt', 'updatedAt']) &&
+           (incoming().servantId == existing().servantId || exists(/databases/$(database)/documents/servants/$(incoming().servantId))))
+        );
+      allow delete: if isApprovedServant() && isValidId(assignmentId);
+    }
+
+    // ---------- /class_settings/{settingId} ----------
+    match /class_settings/{settingId} {
+      allow get: if isApprovedServant() && isValidId(settingId) && settingId == 'main';
+      allow list: if false;
+      allow create: if isApprovedServant() && isValidId(settingId) && settingId == 'main' &&
+        incoming().keys().hasAll(['cycleLabel', 'fridayNote', 'updatedBy', 'updatedAt']) &&
+        incoming().keys().hasOnly(['cycleLabel', 'fridayNote', 'updatedBy', 'updatedAt']) &&
+        isValidClassSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isApprovedServant() && isValidId(settingId) && settingId == 'main' &&
+        isValidClassSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['cycleLabel', 'fridayNote', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- /messages/{messageId} ----------
+    // Supports group broadcast (recipientUid == 'all') AND private 1-on-1 messages
+    match /messages/{messageId} {
+      allow get: if isApprovedServant() && isValidId(messageId) && (
+        !('recipientUid' in existing()) ||
+        existing().recipientUid == 'all' ||
+        existing().senderUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isApprovedServant() && (
+        resource.data.recipientUid == 'all' ||
+        resource.data.senderUid == request.auth.uid ||
+        resource.data.recipientUid == request.auth.uid
+      );
+      allow create: if isApprovedServant() && isValidId(messageId) &&
+        incoming().keys().hasAll(['senderUid', 'senderName', 'recipientUid', 'recipientName', 'text', 'topic', 'createdAt']) &&
+        incoming().keys().hasOnly(['senderUid', 'senderName', 'recipientUid', 'recipientName', 'text', 'topic', 'createdAt']) &&
+        isValidMessage(incoming()) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isApprovedServant() && isValidId(messageId) &&
+        (existing().senderUid == request.auth.uid || isAdmin());
+    }
+  }
+}

@@ -1,0 +1,425 @@
+{
+  "entities": {
+    "Member": {
+      "title": "Member",
+      "description": "Approved servant account authorized to access the Grade 5 Sunday School app.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "servant"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt"]
+    },
+    "ApprovedEmail": {
+      "title": "ApprovedEmail",
+      "description": "Pre-authorized email added by servants/coordinator so a servant gains access on sign-in.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "addedBy", "createdAt"]
+    },
+    "JoinRequest": {
+      "title": "JoinRequest",
+      "description": "Access request submitted by a signed-in user waiting for approval.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "phone", "note", "status", "createdAt"]
+    },
+    "Servant": {
+      "title": "Servant",
+      "description": "Servant profile used for the class roster, messaging, and visitation assignments.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "roleTitle": {
+          "type": "string",
+          "enum": ["مسؤول الفصل", "خادم", "خادمة"]
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "phone", "roleTitle", "linkedUid", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Grade 5 Sunday School student (مخدوم) record.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "parentPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "parentPhone", "address", "notes", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Friday Divine Liturgy (7:00-9:00 AM) and Sunday School service (9:30-11:00 AM) attendance status.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "meetingStatus": {
+          "type": "string",
+          "enum": ["present", "absent"]
+        },
+        "liturgyStatus": {
+          "type": "string",
+          "enum": ["attended", "missed"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recordedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dateKey", "studentId", "meetingStatus", "liturgyStatus", "note", "recordedBy", "recordedByName", "updatedAt"]
+    },
+    "VisitationAssignment": {
+      "title": "VisitationAssignment",
+      "description": "Current visitation assignment and outcome status for one student.",
+      "type": "object",
+      "properties": {
+        "weekKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "weekNumber": {
+          "type": "integer"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "servantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "servantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "servantUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "cycleLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "visited": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "done", "no_answer", "busy"]
+        },
+        "method": {
+          "type": "string",
+          "enum": ["", "call", "home", "message", "church"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "visitedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "visitedByName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "visitedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["studentId", "studentName", "servantId", "servantName", "servantUid", "cycleLabel", "visited", "method", "note", "visitedBy", "visitedByName", "visitedAt", "updatedAt"]
+    },
+    "ClassSettings": {
+      "title": "ClassSettings",
+      "description": "Shared settings for the current visitation cycle and Friday notice.",
+      "type": "object",
+      "properties": {
+        "cycleLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "fridayNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["cycleLabel", "fridayNote", "updatedBy", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Group broadcast (recipientUid='all') or direct private message between two servants.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "topic": {
+          "type": "string",
+          "enum": ["general", "visitation", "friday", "prep"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["senderUid", "senderName", "recipientUid", "recipientName", "text", "topic", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Approved servant accounts authorized to access class records."
+    },
+    "/approved_emails/{emailKey}": {
+      "schema": { "$ref": "#/entities/ApprovedEmail" },
+      "description": "Emails pre-approved by the class coordinator."
+    },
+    "/join_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/JoinRequest" },
+      "description": "Join requests from signed-in users awaiting approval."
+    },
+    "/servants/{servantId}": {
+      "schema": { "$ref": "#/entities/Servant" },
+      "description": "Servant directory used for roster, messaging, and visitation assignments."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Grade 5 students (مخدومين) records."
+    },
+    "/attendance_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Friday Liturgy and service attendance keyed by date and student."
+    },
+    "/visitation_assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/VisitationAssignment" },
+      "description": "Weekly visitation assignment and outcome status keyed by week and student."
+    },
+    "/class_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ClassSettings" },
+      "description": "Class visitation cycle label and Friday notice."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Group and direct private messages between servants."
+    }
+  }
+}
