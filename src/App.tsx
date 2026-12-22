@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  linkWithCredential,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   type User,
 } from 'firebase/auth';
@@ -35,6 +40,7 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  KeyRound,
 } from 'lucide-react';
 import {
   auth,
@@ -59,6 +65,7 @@ import { DashboardView } from './components/DashboardView';
 import { BackButton } from './components/BackButton';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineBanner } from './components/OfflineBanner';
+import { SetPasswordModal } from './components/SetPasswordModal';
 import {
   formatArabicShortDate,
   getLatestFriday,
@@ -95,19 +102,32 @@ function mapAuthError(code: string): string {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+      return 'البريد الإلكتروني أو كلمة المرور غير صحيحة. لو كنت دخلت قبل كده بحساب Google ومحددتَش كلمة مرور لحسابك، ادخل بزر Google بالأسفل واضغط «تعيين كلمة مرور» لتفعيل الدخول بالإيميل والباسورد.';
     case 'auth/email-already-in-use':
-      return 'هذا البريد الإلكتروني مسجل بالفعل — جرّب تسجيل الدخول.';
+      return 'هذا البريد الإلكتروني مسجل بالفعل — لو سجّلت بحساب Google، ادخل بزر Google بالأسفل ثم فعّل كلمة المرور لحسابك.';
+    case 'auth/credential-already-in-use':
+    case 'auth/provider-already-linked':
+      return 'كلمة المرور مفعّلة بالفعل لهذا الحساب.';
     case 'auth/weak-password':
       return 'كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل.';
+    case 'auth/password-does-not-meet-requirements':
+      return 'سياسة الأمان في Firebase تطلب كلمة مرور أقوى (جرّب إضافة حروف كبيرة وصغيرة وأرقام).';
     case 'auth/invalid-email':
       return 'صيغة البريد الإلكتروني غير صحيحة.';
     case 'auth/operation-not-allowed':
       return 'تسجيل الدخول بالإيميل والباسورد غير مفعّل بعد في إعدادات Firebase Authentication — يمكنك تفعيله من لوحة Firebase أو استخدام زر الدخول السريع بحساب Google بالأسفل.';
+    case 'auth/popup-blocked':
+      return 'المتصفح منع نافذة التأكيد — اسمح بالنوافذ المنبثقة وحاول مرة أخرى.';
+    case 'auth/requires-recent-login':
+      return 'سجّل خروج ثم ادخل مرة أخرى بحساب Google ثم أعد تعيين كلمة المرور.';
+    case 'auth/network-request-failed':
+      return 'تعذر الاتصال بالإنترنت — تأكد من الشبكة وحاول مرة أخرى.';
     case 'auth/too-many-requests':
       return 'تمت المحاولة عدة مرات — انتظر قليلاً وحاول مرة أخرى.';
     default:
-      return 'تعذر تسجيل الدخول حالياً. حاول مرة أخرى.';
+      return code
+        ? `تعذر تنفيذ العملية حالياً (${code}).`
+        : 'تعذر تنفيذ العملية حالياً. حاول مرة أخرى.';
   }
 }
 
@@ -120,6 +140,8 @@ function AppContent() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [emailVerifiedFlag, setEmailVerifiedFlag] = useState(false);
+  const [hasPasswordProvider, setHasPasswordProvider] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
@@ -211,6 +233,8 @@ function AppContent() {
     setApprovedEmails([]);
     setJoinRequests([]);
     setMyJoinRequest(null);
+    setPasswordModalOpen(false);
+    setHasPasswordProvider(false);
     setDataError('');
     setSelectedYear(currentYear);
     setTabHistory([]);
@@ -221,6 +245,9 @@ function AppContent() {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setEmailVerifiedFlag(Boolean(nextUser?.emailVerified));
+      setHasPasswordProvider(
+        Boolean(nextUser?.providerData?.some((p) => p.providerId === 'password')),
+      );
       if (!nextUser) {
         clearSessionState();
       }
@@ -711,6 +738,65 @@ function AppContent() {
       }
     } finally {
       setAuthLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (email: string): Promise<string | null> => {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      return null;
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/invalid-email') return mapAuthError(code);
+      if (code === 'auth/too-many-requests') return mapAuthError(code);
+      return null;
+    }
+  };
+
+  const handleSaveAccountPassword = async (newPassword: string): Promise<string | null> => {
+    const current = auth.currentUser;
+    if (!current || !current.email) {
+      return 'لا يوجد حساب مسجّل حالياً.';
+    }
+
+    const applyPassword = async () => {
+      if (hasPasswordProvider) {
+        await updatePassword(current, newPassword);
+      } else {
+        const cred = EmailAuthProvider.credential(current.email!, newPassword);
+        await linkWithCredential(current, cred);
+      }
+    };
+
+    try {
+      await applyPassword();
+      await current.reload();
+      setHasPasswordProvider(
+        Boolean(current.providerData?.some((p) => p.providerId === 'password')),
+      );
+      showToast('تم تفعيل الدخول بالإيميل وكلمة المرور بنجاح');
+      return null;
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (
+        code === 'auth/requires-recent-login' &&
+        current.providerData?.some((p) => p.providerId === 'google.com')
+      ) {
+        try {
+          await reauthenticateWithPopup(current, googleProvider);
+          await applyPassword();
+          await current.reload();
+          setHasPasswordProvider(
+            Boolean(current.providerData?.some((p) => p.providerId === 'password')),
+          );
+          showToast('تم تفعيل الدخول بالإيميل وكلمة المرور بنجاح');
+          return null;
+        } catch (reauthErr) {
+          const reauthCode = (reauthErr as { code?: string })?.code ?? '';
+          return mapAuthError(reauthCode);
+        }
+      }
+      return mapAuthError(code);
     }
   };
 
@@ -1273,6 +1359,7 @@ function AppContent() {
         onEmailSignIn={handleEmailSignIn}
         onEmailSignUp={handleEmailSignUp}
         onGoogleSignIn={handleGoogleSignIn}
+        onResetPassword={handleResetPassword}
         loading={authLoading}
         error={authError}
       />
@@ -1413,6 +1500,33 @@ function AppContent() {
           </div>
         )}
 
+        {!hasPasswordProvider && user.email && (
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4">
+            <div className="bg-[#1c2a35] border border-[#eab85b]/50 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#4c3718] text-[#eab85b] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-[#f0f5f9]">
+                    فعّل الدخول بالإيميل وكلمة المرور
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-[#9cb0be] leading-relaxed">
+                    حسابك مربوط بـ Google فقط حالياً — عيّن كلمة مرور الآن لتدخل بها مباشرة في أي وقت.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(true)}
+                className="min-h-[40px] px-4 rounded-xl bg-[#eab85b] hover:bg-[#f2c873] text-[#0e171f] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                تعيين كلمة مرور
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab !== 'home' && (
           <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 flex items-center justify-between">
             <BackButton onClick={goBack} label="رجوع للصفحة السابقة" />
@@ -1543,6 +1657,14 @@ function AppContent() {
       </nav>
 
       <OfflineBanner />
+
+      <SetPasswordModal
+        open={passwordModalOpen}
+        userEmail={user.email || ''}
+        hasExistingPassword={hasPasswordProvider}
+        onClose={() => setPasswordModalOpen(false)}
+        onSave={handleSaveAccountPassword}
+      />
 
       {/* Toast Feedback */}
       {toast && (

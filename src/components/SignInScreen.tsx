@@ -7,6 +7,7 @@ interface SignInScreenProps {
   onEmailSignIn: (email: string, password: string) => Promise<void>;
   onEmailSignUp: (name: string, email: string, password: string) => Promise<void>;
   onGoogleSignIn: () => Promise<void>;
+  onResetPassword: (email: string) => Promise<string | null>;
   loading: boolean;
   error: string;
 }
@@ -15,6 +16,7 @@ export function SignInScreen({
   onEmailSignIn,
   onEmailSignUp,
   onGoogleSignIn,
+  onResetPassword,
   loading,
   error,
 }: SignInScreenProps) {
@@ -23,6 +25,30 @@ export function SignInScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [resetMessage, setResetMessage] = useState('');
+  const [resetting, setResetting] = useState(false);
+
+  const handleResetClick = async () => {
+    setResetMessage('');
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setResetMessage('اكتب بريدك الإلكتروني أولاً ثم اضغط «نسيت كلمة المرور؟».');
+      return;
+    }
+    setResetting(true);
+    try {
+      const err = await onResetPassword(trimmed);
+      if (err) {
+        setResetMessage(err);
+      } else {
+        setResetMessage(
+          'لو الحساب مرتبط بكلمة مرور، ستصلك رسالة إعادة تعيين على بريدك الإلكتروني. لو كنت بتدخل بحساب Google، ادخل بزر Google بالأسفل واضغط «تعيين كلمة مرور».',
+        );
+      }
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -149,6 +175,25 @@ export function SignInScreen({
                   </button>
                 </div>
               </div>
+
+              {mode === 'login' && (
+                <div className="flex justify-start -mt-1">
+                  <button
+                    type="button"
+                    disabled={loading || resetting}
+                    onClick={() => void handleResetClick()}
+                    className="text-xs font-semibold text-[#84c1e4] hover:text-[#9ad0ee] transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {resetting ? 'جاري الإرسال...' : 'نسيت كلمة المرور؟'}
+                  </button>
+                </div>
+              )}
+
+              {resetMessage && (
+                <p role="status" className="text-xs text-[#84c1e4] leading-relaxed">
+                  {resetMessage}
+                </p>
+              )}
 
               {error && (
                 <p role="alert" className="text-xs sm:text-sm text-[#f87171] leading-relaxed">
