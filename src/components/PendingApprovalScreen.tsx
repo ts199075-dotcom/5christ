@@ -66,12 +66,30 @@ export function PendingApprovalScreen({
               <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[#4c3718] flex items-center justify-center text-[#eab85b]">
                 <Clock className="w-7 h-7" />
               </div>
-              <h2 className="font-display text-lg font-bold text-[#f0f5f9]">
-                طلب الانضمام قيد المراجعة
+              <h2 className="font-display text-xl font-bold text-[#34d399]">
+                تمام — تم إنشاء حسابك بنجاح
+              </h2>
+              <p className="mt-2.5 text-sm text-[#f0f5f9] leading-relaxed">
+                انتظر قبولك من قبل الأدمن (مسؤول الفصل) باسم{' '}
+                <strong className="text-[#84c1e4]">{existingRequest.displayName}</strong>.
+              </p>
+              <p className="mt-1.5 text-xs sm:text-sm text-[#9cb0be] leading-relaxed">
+                بمجرد موافقة الأدمن سيفتح لك التطبيق تلقائياً بدون أي خطوات إضافية.
+              </p>
+              <p className="mt-4 text-xs text-[#738998] tabular-nums" dir="ltr">
+                {userEmail}
+              </p>
+            </div>
+          ) : existingRequest && existingRequest.status === 'rejected' ? (
+            <div className="text-center py-4">
+              <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[#ef4444]/15 flex items-center justify-center text-[#f87171]">
+                <Clock className="w-7 h-7" />
+              </div>
+              <h2 className="font-display text-lg font-bold text-[#f87171]">
+                لم يتم قبول طلب الانضمام
               </h2>
               <p className="mt-2 text-sm text-[#9cb0be] leading-relaxed">
-                تم إرسال طلبك باسم <strong className="text-[#f0f5f9]">{existingRequest.displayName}</strong>.
-                بمجرد موافقة مسؤول الفصل سيفتح لك التطبيق تلقائياً.
+                تواصل مع مسؤول الفصل لمراجعة الحساب والموافقة عليه.
               </p>
               <p className="mt-3 text-xs text-[#738998] tabular-nums" dir="ltr">
                 {userEmail}

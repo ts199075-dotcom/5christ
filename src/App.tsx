@@ -206,10 +206,18 @@ function AppContent() {
     return unsub;
   }, []);
 
-  // Verify membership only after email is verified
+  // Check membership for signed-in users (admin stays email-verified; regular servants use admin approval)
   useEffect(() => {
     if (!authReady) return;
-    if (!user || !emailVerifiedFlag) {
+    if (!user) {
+      setAccessStatus('checking');
+      setMyJoinRequest(null);
+      return;
+    }
+
+    const lowerEmail = (user.email || '').trim().toLowerCase();
+    // Keep admin account strictly protected by email verification
+    if (lowerEmail === ADMIN_EMAIL && !emailVerifiedFlag) {
       setAccessStatus('checking');
       setMyJoinRequest(null);
       return;
@@ -228,7 +236,7 @@ function AppContent() {
       );
 
       try {
-        // 1. Existing member
+        // 1. Existing approved member (works immediately after admin approval, no email verification needed)
         const memberRef = doc(db, 'members', uid);
         const memberSnap = await getDoc(memberRef);
 
@@ -251,8 +259,8 @@ function AppContent() {
           return;
         }
 
-        // 2. Bootstrapped admin
-        if (email === ADMIN_EMAIL) {
+        // 2. Bootstrapped admin (verified email only)
+        if (email === ADMIN_EMAIL && emailVerifiedFlag) {
           await setDoc(memberRef, {
             uid,
             displayName,
@@ -274,8 +282,8 @@ function AppContent() {
           return;
         }
 
-        // 3. Pre-approved servant email
-        if (email) {
+        // 3. Pre-approved servant email (only for verified accounts to prevent email spoofing)
+        if (email && emailVerifiedFlag) {
           const inviteSnap = await getDoc(doc(db, 'approved_emails', email));
           if (inviteSnap.exists()) {
             const inviteData = inviteSnap.data();
@@ -302,10 +310,12 @@ function AppContent() {
           }
         }
 
-        // 4. Pending join request
+        // 4. Pending join request (waiting for admin approval)
         const reqSnap = await getDoc(doc(db, 'join_requests', uid));
         if (!cancelled) {
-          setMyJoinRequest(reqSnap.exists() ? (reqSnap.data() as JoinRequest) : null);
+          setMyJoinRequest((prev) =>
+            reqSnap.exists() ? (reqSnap.data() as JoinRequest) : prev,
+          );
           setAccessStatus('pending');
         }
       } catch (err) {
@@ -322,8 +332,40 @@ function AppContent() {
     };
   }, [authReady, user, emailVerifiedFlag, showToast]);
 
+  // Live listener while waiting for admin approval so the servant enters automatically once approved
+  useEffect(() => {
+    if (!user || accessStatus !== 'pending') return;
+    const unsubMember = onSnapshot(
+      doc(db, 'members', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          setAccessStatus('approved');
+          showToast('تم قبول حسابك — أهلاً بك في فصل سنة خامسة');
+        }
+      },
+      (err) => {
+        console.error('Pending member listener error:', err);
+      },
+    );
+    const unsubReq = onSnapshot(
+      doc(db, 'join_requests', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          setMyJoinRequest(snap.data() as JoinRequest);
+        }
+      },
+      (err) => {
+        console.error('Pending request listener error:', err);
+      },
+    );
+    return () => {
+      unsubMember();
+      unsubReq();
+    };
+  }, [user, accessStatus, showToast]);
+
   const uid = user?.uid ?? '';
-  const approved = accessStatus === 'approved' && emailVerifiedFlag && Boolean(uid);
+  const approved = accessStatus === 'approved' && Boolean(uid);
 
   // Live Firestore subscriptions
   useEffect(() => {
@@ -584,11 +626,35 @@ function AppContent() {
     setAuthError('');
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
-      if (name) {
-        await updateProfile(cred.user, { displayName: name.slice(0, LIMITS.NAME) });
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = (name.trim() || cleanEmail.split('@')[0] || 'خادم').slice(0, LIMITS.NAME);
+      await updateProfile(cred.user, { displayName: cleanName });
+
+      // Automatically submit pending join request (no verification email sent)
+      if (cleanEmail !== ADMIN_EMAIL) {
+        await setDoc(doc(db, 'join_requests', cred.user.uid), {
+          uid: cred.user.uid,
+          displayName: cleanName,
+          email: cleanEmail,
+          phone: '',
+          note: '',
+          status: 'pending',
+          createdAt: serverTimestamp(),
+        });
+        setMyJoinRequest({
+          uid: cred.user.uid,
+          displayName: cleanName,
+          email: cleanEmail,
+          phone: '',
+          note: '',
+          status: 'pending',
+        });
+        setAccessStatus('pending');
+        showToast('تم إنشاء حسابك بنجاح — انتظر قبولك من قبل الأدمن');
+      } else {
+        await sendEmailVerification(cred.user);
+        showToast('تم إنشاء حساب الأدمن — يرجى تأكيد البريد الإلكتروني لحماية الإدارة');
       }
-      await sendEmailVerification(cred.user);
-      showToast('تم إنشاء الحساب — يرجى تأكيد بريدك الإلكتروني');
     } catch (err) {
       const code = (err as { code?: string })?.code ?? '';
       setAuthError(mapAuthError(code));
@@ -1193,8 +1259,8 @@ function AppContent() {
     );
   }
 
-  // Signed-in via Email/Password but email not verified yet
-  if (!emailVerifiedFlag) {
+  // Require email verification only for the admin account (prevents admin email spoofing)
+  if (user.email?.toLowerCase() === ADMIN_EMAIL && !emailVerifiedFlag) {
     return (
       <VerifyEmailScreen
         email={user.email || ''}

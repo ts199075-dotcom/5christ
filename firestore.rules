@@ -49,8 +49,8 @@ service cloud.firestore {
     }
 
     function isApprovedServant() {
-      return isVerifiedUser() && (
-        isAdmin() ||
+      return isAdmin() || (
+        isSignedIn() &&
         exists(/databases/$(database)/documents/members/$(request.auth.uid))
       );
     }
@@ -161,7 +161,7 @@ service cloud.firestore {
 
     // ---------- /members/{memberId} ----------
     match /members/{memberId} {
-      allow get: if isVerifiedUser() && isValidId(memberId) && (memberId == request.auth.uid || isApprovedServant());
+      allow get: if isSignedIn() && isValidId(memberId) && (memberId == request.auth.uid || isApprovedServant());
       allow list: if isApprovedServant();
       allow create: if isVerifiedUser() && isValidId(memberId) &&
         incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt']) &&
@@ -202,9 +202,9 @@ service cloud.firestore {
 
     // ---------- /join_requests/{requestId} ----------
     match /join_requests/{requestId} {
-      allow get: if isVerifiedUser() && isValidId(requestId) && (requestId == request.auth.uid || isApprovedServant());
+      allow get: if isSignedIn() && isValidId(requestId) && (requestId == request.auth.uid || isApprovedServant());
       allow list: if isApprovedServant();
-      allow create: if isVerifiedUser() && isValidId(requestId) &&
+      allow create: if isSignedIn() && isValidId(requestId) &&
         requestId == request.auth.uid &&
         incoming().keys().hasAll(['uid', 'displayName', 'email', 'phone', 'note', 'status', 'createdAt']) &&
         incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'note', 'status', 'createdAt']) &&
@@ -219,7 +219,7 @@ service cloud.firestore {
         incoming().email == existing().email &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'displayName', 'phone', 'note']);
-      allow delete: if isVerifiedUser() && isValidId(requestId) && (isAdmin() || requestId == request.auth.uid);
+      allow delete: if isSignedIn() && isValidId(requestId) && (isAdmin() || requestId == request.auth.uid);
     }
 
     // ---------- /servants/{servantId} ----------
