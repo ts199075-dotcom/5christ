@@ -197,14 +197,48 @@ function AppContent() {
     void testConnection();
   }, []);
 
+  const clearSessionState = useCallback(() => {
+    setStudents([]);
+    setServants([]);
+    setAttendanceRecords([]);
+    setLatestFridayAttendance([]);
+    setAssignments([]);
+    setLatestWeekAssignments([]);
+    setGroupMessages([]);
+    setSentPrivateMessages([]);
+    setReceivedPrivateMessages([]);
+    setMembers([]);
+    setApprovedEmails([]);
+    setJoinRequests([]);
+    setMyJoinRequest(null);
+    setDataError('');
+    setSelectedYear(currentYear);
+    setTabHistory([]);
+    setActiveTab('home');
+  }, [currentYear]);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setEmailVerifiedFlag(Boolean(nextUser?.emailVerified));
+      if (!nextUser) {
+        clearSessionState();
+      }
       setAuthReady(true);
     });
     return unsub;
-  }, []);
+  }, [clearSessionState]);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        clearSessionState();
+        void signOut(auth);
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [clearSessionState]);
 
   // Check membership for signed-in users (admin stays email-verified; regular servants use admin approval)
   useEffect(() => {
@@ -696,21 +730,7 @@ function AppContent() {
 
   const handleSignOut = async () => {
     await signOut(auth);
-    setStudents([]);
-    setServants([]);
-    setAttendanceRecords([]);
-    setLatestFridayAttendance([]);
-    setAssignments([]);
-    setLatestWeekAssignments([]);
-    setGroupMessages([]);
-    setSentPrivateMessages([]);
-    setReceivedPrivateMessages([]);
-    setMembers([]);
-    setApprovedEmails([]);
-    setJoinRequests([]);
-    setSelectedYear(currentYear);
-    setTabHistory([]);
-    setActiveTab('home');
+    clearSessionState();
   };
 
   const handleSubmitJoinRequest = async (data: {
